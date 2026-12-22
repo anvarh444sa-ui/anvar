@@ -1,35 +1,37 @@
 # HUMO INC — Fast Food
 
-Responsive fast-food ordering website with three separate workspaces.
+React + Vite fast-food storefront with three panels powered by Supabase.
 
-## Three panels
-- **Customer panel:** browse products, search/filter menu, cart, checkout and receive an order code.
-- **Admin panel:** protected sign-in, manage products and images, view orders and assign a courier by Firebase UID.
-- **Courier panel:** protected sign-in, view assigned orders and update delivery status.
+## Panels
+- Customer: menu, cart and checkout. Order totals are calculated securely in a Postgres RPC using current product prices.
+- Admin: sign in, add/delete products and images, view orders, assign couriers.
+- Courier: sign in, view assigned orders and update delivery status.
 
-## Stack
-- React + Vite
-- Firebase Authentication, Firestore and Storage
-
-## Run locally
+## Local setup
 ```bash
 npm install
 cp .env.example .env
 npm run dev
 ```
+Add your Supabase Project URL and anon/publishable key to `.env`.
 
-## Firebase setup
-1. Create a Firebase project and register a Web App.
-2. Enable Email/Password in Authentication.
-3. Create Firestore Database and Storage.
-4. Copy the values from Firebase Web App config into `.env` using the keys in `.env.example`.
-5. Publish `firestore.rules` in Firestore Rules and `storage.rules` in Storage Rules.
-6. Create an admin user in Firebase Authentication. In Firestore create `admins/{ADMIN_UID}` with `role: "admin"`.
-7. Create a courier user in Firebase Authentication. In Firestore create `couriers/{COURIER_UID}` with `active: true`.
-8. In Admin panel, assign each order to the courier's exact Firebase UID.
+## Supabase setup
+1. Create a Supabase project.
+2. Open SQL Editor and run all of `supabase/schema.sql`.
+3. In Authentication, create the admin and courier users (email/password).
+4. Copy each user's UUID from Authentication -> Users.
+5. In SQL Editor, set their roles:
+```sql
+insert into public.profiles (id, role, active)
+values ('ADMIN_AUTH_USER_UUID', 'admin', true);
+insert into public.profiles (id, role, active)
+values ('COURIER_AUTH_USER_UUID', 'courier', true);
+```
+6. Add products from the Admin panel. The SQL creates the public `products` Storage bucket and its policies.
+7. Add the Supabase URL and anon/publishable key to hosting environment variables and redeploy.
 
-## Important
-- Firebase configuration is required before login, image uploads or real order submission will work.
-- Customer orders are stored in Firestore. Courier status values are `assigned`, `picked_up`, `on_the_way`, and `delivered`.
-- This starter does not yet include a payment gateway or Telegram notification. Add those through a trusted server/Cloud Functions endpoint; never expose secret keys in frontend code.
-- Customer panel is the public storefront; Admin and Courier are separate protected panels.
+## Security
+- Never expose Supabase service_role/secret keys in browser code.
+- Public customers can submit orders through the `submit_order` RPC; it calculates prices from the database.
+- Admin/courier access is controlled by `profiles.role` and row-level security.
+- Courier status changes go through the `courier_update_order_status` RPC.
