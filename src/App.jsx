@@ -3,6 +3,8 @@ import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } 
 import { firebaseReady, db } from "./firebase";
 import { collection, onSnapshot } from "firebase/firestore";
 import AdminPanel from "./AdminPanel";
+import CourierPanel from "./CourierPanel";
+import { addDoc, collection, doc, getDoc, serverTimestamp } from "firebase/firestore";
 
 const starterProducts = [
   { id: 1, name: "Crispy Burger", category: "Burgerlar", price: 32000, tag: "TOP", desc: "Qarsildoq tovuq, yangi salat va maxsus sous", image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=85" },
@@ -23,6 +25,14 @@ export default function App() {
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  const [courierOpen, setCourierOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [address, setAddress] = useState("");
+  const [orderCode, setOrderCode] = useState("");
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderError, setOrderError] = useState("");
   useEffect(() => {
     if (!db) return;
     return onSnapshot(collection(db, "products"), snapshot => {
@@ -39,13 +49,15 @@ export default function App() {
   const change = (id, delta) => setCart(old => old.map(p => p.id === id ? { ...p, qty: p.qty + delta } : p).filter(p => p.qty > 0));
 
   if (adminOpen) return <AdminPanel onBack={() => setAdminOpen(false)} />;
+  if (courierOpen) return <CourierPanel onBack={() => setCourierOpen(false)} />;
+  const placeOrder = async e => { e.preventDefault(); if (!db) { setOrderError("Firebase sozlanmagan."); return; } setOrderBusy(true); setOrderError(""); try { const created = await addDoc(collection(db, "orders"), { customerName: customerName.trim(), phone: phone.trim(), address: address.trim(), items: cart.map(({id,name,price,qty})=>({id:String(id),name,price,qty})), total, status: "new", courierUid: "", createdAt: serverTimestamp() }); setOrderCode(created.id); setCart([]); setCheckoutOpen(false); setCartOpen(false); } catch(err) { setOrderError("Buyurtma yuborilmadi: "+(err.code||err.message)); } finally { setOrderBusy(false); } };
 
   return <div className="app">
     <div className="topline"><span><Flame size={14}/> HAR KUN YANGI TA’M!</span><span>Yetkazib berish: 30–45 daqiqa</span></div>
     <header className="header">
       <a className="brand" href="#"><span className="brand-mark">HI</span><span>HUMO<span className="brand-red"> INC</span><small>FAST FOOD • TASHKENT</small></span></a>
       <nav className={mobileMenu ? "nav nav-open" : "nav"}>
-        <a href="#menu" onClick={() => setMobileMenu(false)}>Menyu</a><a href="#about" onClick={() => setMobileMenu(false)}>Biz haqimizda</a><a href="#delivery" onClick={() => setMobileMenu(false)}>Yetkazib berish</a><button className="admin-entry" onClick={() => { setAdminOpen(true); setMobileMenu(false); }}>Admin</button>
+        <a href="#menu" onClick={() => setMobileMenu(false)}>Menyu</a><a href="#about" onClick={() => setMobileMenu(false)}>Biz haqimizda</a><a href="#delivery" onClick={() => setMobileMenu(false)}>Yetkazib berish</a><button className="admin-entry" onClick={() => { setAdminOpen(true); setMobileMenu(false); }}>Admin</button><button className="admin-entry" onClick={() => { setCourierOpen(true); setMobileMenu(false); }}>Kuryer</button>
       </nav>
       <div className="header-actions">
         <label className="search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Taom qidirish"/></label>
@@ -71,8 +83,10 @@ export default function App() {
     <footer><a className="brand footer-brand" href="#"><span className="brand-mark">HI</span><span>HUMO<span className="brand-red"> INC</span><small>FAST FOOD</small></span></a><span>© 2026 HUMO INC. Barcha huquqlar himoyalangan.</span></footer>
 
     {cartOpen && <div className="overlay" onClick={() => setCartOpen(false)}><aside className="cart-panel" onClick={e => e.stopPropagation()}><div className="cart-head"><div><span className="eyebrow">SIZNING TANLOVINGIZ</span><h2>SAVATCHA ({count})</h2></div><button className="close" onClick={() => setCartOpen(false)}><X/></button></div>
-      {cart.length === 0 ? <div className="empty-cart"><ShoppingBag size={42}/><h3>Savatcha hozircha bo‘sh</h3><p>Menyudan mazali taom tanlang.</p></div> : <><div className="cart-items">{cart.map(p => <div className="cart-item" key={p.id}><img src={p.image} alt=""/><div className="cart-item-info"><b>{p.name}</b><strong>{money(p.price)}</strong><div className="qty"><button onClick={() => change(p.id, -1)}><Minus size={14}/></button><span>{p.qty}</span><button onClick={() => change(p.id, 1)}><Plus size={14}/></button></div></div></div>)}</div><div className="cart-total"><span>Jami:</span><strong>{money(total)}</strong></div><button className="checkout" onClick={() => alert("Keyingi bosqichda Firebase orqali buyurtma rasmiylashtirish va to‘lov ulanadi.")}>BUYURTMANI RASMIYLASHTIR <span>→</span></button></>}
+      {cart.length === 0 ? <div className="empty-cart"><ShoppingBag size={42}/><h3>Savatcha hozircha bo‘sh</h3><p>Menyudan mazali taom tanlang.</p></div> : <><div className="cart-items">{cart.map(p => <div className="cart-item" key={p.id}><img src={p.image} alt=""/><div className="cart-item-info"><b>{p.name}</b><strong>{money(p.price)}</strong><div className="qty"><button onClick={() => change(p.id, -1)}><Minus size={14}/></button><span>{p.qty}</span><button onClick={() => change(p.id, 1)}><Plus size={14}/></button></div></div></div>)}</div><div className="cart-total"><span>Jami:</span><strong>{money(total)}</strong></div><button className="checkout" onClick={() => setCheckoutOpen(true)}>BUYURTMANI RASMIYLASHTIR <span>→</span></button></>}
     </aside></div>}
+    {checkoutOpen && <div className="overlay" onClick={()=>setCheckoutOpen(false)}><form className="checkout-form" onSubmit={placeOrder} onClick={e=>e.stopPropagation()}><button type="button" className="close checkout-close" onClick={()=>setCheckoutOpen(false)}>×</button><span className="eyebrow">YETKAZIB BERISH MA’LUMOTLARI</span><h2>Buyurtmani rasmiylashtirish</h2><label>Ismingiz<input value={customerName} onChange={e=>setCustomerName(e.target.value)} required/></label><label>Telefon raqamingiz<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+998..." required/></label><label>Yetkazish manzili<textarea value={address} onChange={e=>setAddress(e.target.value)} required/></label><div className="cart-total"><span>Jami:</span><strong>{money(total)}</strong></div>{orderError&&<p className="admin-message">{orderError}</p>}<button className="checkout" disabled={orderBusy}>{orderBusy?"Yuborilmoqda...":"BUYURTMA BERISH"}</button></form></div>}
+    {orderCode && <div className="order-success"><b>Buyurtmangiz qabul qilindi!</b><span>Buyurtma kodi: {orderCode}</span><button onClick={()=>setOrderCode("")}>Yopish</button></div>}
     {!firebaseReady && <div className="setup-note">Firebase ulanmagan: .env fayliga Firebase sozlamalarini kiriting.</div>}
   </div>;
 }
