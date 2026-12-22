@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } from "lucide-react";
-import { firebaseReady, db } from "./firebase";
+import { supabase, supabaseReady } from "./supabase";
 
 import AdminPanel from "./AdminPanel";
 import CourierPanel from "./CourierPanel";
-import { addDoc, collection, onSnapshot, serverTimestamp } from "firebase/firestore";
+
 
 const starterProducts = [
   { id: 1, name: "Crispy Burger", category: "Burgerlar", price: 32000, tag: "TOP", desc: "Qarsildoq tovuq, yangi salat va maxsus sous", image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=85" },
@@ -14,11 +14,11 @@ const starterProducts = [
   { id: 5, name: "Family Bucket", category: "Setlar", price: 129000, tag: "TEJAMKOR", desc: "Oila davrasi uchun katta tovuqli set", image: "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=900&q=85" },
   { id: 6, name: "Cheese Burger", category: "Burgerlar", price: 37000, tag: "", desc: "Pishloq, yumshoq bulochka va HUMO file", image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=85" }
 ];
-const categories = ["Barchasi", "Burgerlar", "Setlar", "Tovuq", "Gazaklar"];
+const categories = ["Barchasi", "Burgerlar", "Setlar", "Tovuq", "Gazaklar", "Ichimliklar"];
 const money = (n) => new Intl.NumberFormat("uz-UZ").format(n) + " so‘m";
 
 export default function App() {
-  const [products, setProducts] = useState(starterProducts);
+  const [products, setProducts] = useState(supabaseReady ? [] : starterProducts);
   const [category, setCategory] = useState("Barchasi");
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
@@ -34,10 +34,15 @@ export default function App() {
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderError, setOrderError] = useState("");
   useEffect(() => {
-    if (!db) return;
-    return onSnapshot(collection(db, "products"), snapshot => {
-      if (!snapshot.empty) setProducts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, () => {});
+    if (!supabase) return;
+    let alive = true;
+    const loadProducts = async () => {
+      const { data, error } = await supabase.from("products").select("*").eq("is_available", true).order("created_at", { ascending: false });
+      if (alive && !error) setProducts(data || []);
+    };
+    loadProducts();
+    const channel = supabase.channel("public-products").on("postgres_changes", { event: "*", schema: "public", table: "products" }, loadProducts).subscribe();
+    return () => { alive = false; supabase.removeChannel(channel); };
   }, []);
   const shown = useMemo(() => products.filter(p => (category === "Barchasi" || p.category === category) && p.name.toLowerCase().includes(search.toLowerCase())), [category, search]);
   const count = cart.reduce((s, p) => s + p.qty, 0);
@@ -50,7 +55,7 @@ export default function App() {
 
   if (adminOpen) return <AdminPanel onBack={() => setAdminOpen(false)} />;
   if (courierOpen) return <CourierPanel onBack={() => setCourierOpen(false)} />;
-  const placeOrder = async e => { e.preventDefault(); if (!db) { setOrderError("Firebase sozlanmagan."); return; } setOrderBusy(true); setOrderError(""); try { const created = await addDoc(collection(db, "orders"), { customerName: customerName.trim(), phone: phone.trim(), address: address.trim(), items: cart.map(({id,name,price,qty})=>({id:String(id),name,price,qty})), total, status: "new", courierUid: "", createdAt: serverTimestamp() }); setOrderCode(created.id); setCart([]); setCheckoutOpen(false); setCartOpen(false); } catch(err) { setOrderError("Buyurtma yuborilmadi: "+(err.code||err.message)); } finally { setOrderBusy(false); } };
+  const placeOrder = async e => { e.preventDefault(); if (!supabase) { setOrderError("Supabase sozlanmagan."); return; } setOrderBusy(true); setOrderError(""); try { const { data: created, error } = await supabase.rpc("submit_order", { p_customer_name: customerName.trim(), p_phone: phone.trim(), p_address: address.trim(), p_items: cart.map(({id,qty})=>({product_id:String(id),qty})) }); if (error) throw error; setOrderCode(created); setCart([]); setCheckoutOpen(false); setCartOpen(false); } catch(err) { setOrderError("Buyurtma yuborilmadi: "+(err.code||err.message)); } finally { setOrderBusy(false); } };
 
   return <div className="app">
     <div className="topline"><span><Flame size={14}/> HAR KUN YANGI TA’M!</span><span>Yetkazib berish: 30–45 daqiqa</span></div>
@@ -87,6 +92,6 @@ export default function App() {
     </aside></div>}
     {checkoutOpen && <div className="overlay" onClick={()=>setCheckoutOpen(false)}><form className="checkout-form" onSubmit={placeOrder} onClick={e=>e.stopPropagation()}><button type="button" className="close checkout-close" onClick={()=>setCheckoutOpen(false)}>×</button><span className="eyebrow">YETKAZIB BERISH MA’LUMOTLARI</span><h2>Buyurtmani rasmiylashtirish</h2><label>Ismingiz<input value={customerName} onChange={e=>setCustomerName(e.target.value)} required/></label><label>Telefon raqamingiz<input type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="+998..." required/></label><label>Yetkazish manzili<textarea value={address} onChange={e=>setAddress(e.target.value)} required/></label><div className="cart-total"><span>Jami:</span><strong>{money(total)}</strong></div>{orderError&&<p className="admin-message">{orderError}</p>}<button className="checkout" disabled={orderBusy}>{orderBusy?"Yuborilmoqda...":"BUYURTMA BERISH"}</button></form></div>}
     {orderCode && <div className="order-success"><b>Buyurtmangiz qabul qilindi!</b><span>Buyurtma kodi: {orderCode}</span><button onClick={()=>setOrderCode("")}>Yopish</button></div>}
-    {!firebaseReady && <div className="setup-note">Firebase ulanmagan: .env fayliga Firebase sozlamalarini kiriting.</div>}
+    {!supabaseReady && <div className="setup-note">Supabase ulanmagan: .env fayliga Supabase URL va anon key kiriting.</div>}
   </div>;
 }
