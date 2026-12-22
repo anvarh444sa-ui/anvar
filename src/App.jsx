@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } from "lucide-react";
 import { firebaseReady, db } from "./firebase";
-import { collection, onSnapshot } from "firebase/firestore";
+
 import AdminPanel from "./AdminPanel";
 import CourierPanel from "./CourierPanel";
-import { addDoc, collection, doc, getDoc, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, onSnapshot, serverTimestamp } from "firebase/firestore";
 
 const starterProducts = [
   { id: 1, name: "Crispy Burger", category: "Burgerlar", price: 32000, tag: "TOP", desc: "Qarsildoq tovuq, yangi salat va maxsus sous", image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=85" },
