@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } from "lucide-react";
 import { firebaseReady, db } from "./firebase";
 import { collection, onSnapshot } from "firebase/firestore";
