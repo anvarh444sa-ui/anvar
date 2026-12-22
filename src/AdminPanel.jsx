@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, updateDoc, serverTimestamp } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { ArrowLeft, LogIn, LogOut, Plus, Trash2, UploadCloud, ShieldCheck } from "lucide-react";
 import { auth, db, storage, firebaseReady } from "./firebase";
@@ -14,6 +14,8 @@ export default function AdminPanel({ onBack }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [items, setItems] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [courierUid, setCourierUid] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Burgerlar");
   const [price, setPrice] = useState("");
@@ -37,9 +39,9 @@ export default function AdminPanel({ onBack }) {
 
   useEffect(() => {
     if (!authorized || !db) return;
-    getDocs(collection(db, "products")).then(snapshot => {
-      setItems(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    }).catch(() => setMessage("Mahsulotlarni yuklab bo‘lmadi. Firebase Rules sozlamalarini tekshiring."));
+    const stopProducts = onSnapshot(collection(db, "products"), s => setItems(s.docs.map(d => ({id:d.id,...d.data()}))));
+    const stopOrders = onSnapshot(collection(db, "orders"), s => setOrders(s.docs.map(d => ({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0))));
+    return () => { stopProducts(); stopOrders(); };
   }, [authorized]);
 
   const login = async e => {
@@ -67,6 +69,8 @@ export default function AdminPanel({ onBack }) {
     finally { setBusy(false); }
   };
 
+  const assignCourier = async id => { if(!courierUid.trim()){setMessage("Kuryer UID sini kiriting.");return;} try{await updateDoc(doc(db,"orders",id),{courierUid:courierUid.trim(),status:"assigned"});setMessage("Kuryer biriktirildi.");}catch{setMessage("Kuryer biriktirilmadi. UID va Rules ni tekshiring.");} };
+
   const removeProduct = async id => {
     if (!confirm("Bu mahsulotni o‘chirmoqchimisiz?")) return;
     try { await deleteDoc(doc(db, "products", id)); setItems(old => old.filter(p => p.id !== id)); }
@@ -83,7 +87,7 @@ export default function AdminPanel({ onBack }) {
       : <><div className="admin-heading"><div><span className="eyebrow">BOSHQARUV</span><h1>Mahsulotlar</h1></div><span className="admin-count">{items.length} ta mahsulot</span></div>
         <form className="product-form" onSubmit={saveProduct}><h2><Plus size={19}/> Yangi mahsulot qo‘shish</h2><div className="admin-fields"><label>Mahsulot nomi<input value={name} onChange={e => setName(e.target.value)} placeholder="Masalan: HUMO Burger" required/></label><label>Kategoriya<select value={category} onChange={e => setCategory(e.target.value)}><option>Burgerlar</option><option>Setlar</option><option>Tovuq</option><option>Gazaklar</option><option>Ichimliklar</option></select></label><label>Narxi (so‘m)<input type="number" min="1" value={price} onChange={e => setPrice(e.target.value)} placeholder="35000" required/></label><label>Tavsif<input value={description} onChange={e => setDescription(e.target.value)} placeholder="Mahsulot haqida qisqacha"/></label><label className="upload-field"><UploadCloud size={20}/> Mahsulot rasmi<input type="file" accept="image/*" onChange={e => setFile(e.target.files?.[0] || null)} required/><small>{file ? file.name : "JPG, PNG yoki WEBP"}</small></label></div><button className="admin-submit" disabled={busy}>{busy ? "Saqlanmoqda..." : "Mahsulotni saqlash"}</button></form>
         {message && <p className="admin-message">{message}</p>}
-        <div className="admin-list">{items.map(p => <article className="admin-product" key={p.id}><img src={p.image} alt={p.name}/><div><b>{p.name}</b><small>{p.category}</small><strong>{money(p.price)}</strong></div><button className="delete-product" onClick={() => removeProduct(p.id)} aria-label="O‘chirish"><Trash2 size={17}/></button></article>)}</div>
+        <section className="orders-admin"><div className="admin-heading"><h1>Buyurtmalar</h1><span className="admin-count">{orders.length} ta</span></div>{orders.length===0?<p className="admin-message">Hozircha buyurtma yo‘q.</p>:orders.map(o=><article className="order-card" key={o.id}><div className="order-title"><b>#{o.id.slice(0,7).toUpperCase()} · {o.customerName}</b><span className={"status-pill "+o.status}>{o.status}</span></div><p>{o.phone} · {o.address}</p><div className="order-lines">{(o.items||[]).map((it,i)=><span key={i}>{it.name} × {it.qty}</span>)}</div><strong>{money(o.total)}</strong><div className="assign-row"><input placeholder="Kuryer UID" value={courierUid} onChange={e=>setCourierUid(e.target.value)}/><button className="admin-submit" onClick={()=>assignCourier(o.id)}>Kuryer biriktirish</button></div></article>)}</section><div className="admin-list">{items.map(p => <article className="admin-product" key={p.id}><img src={p.image} alt={p.name}/><div><b>{p.name}</b><small>{p.category}</small><strong>{money(p.price)}</strong></div><button className="delete-product" onClick={() => removeProduct(p.id)} aria-label="O‘chirish"><Trash2 size={17}/></button></article>)}</div>
       </>}
       {message && (!authorized || !firebaseReady) && <p className="admin-message">{message}</p>}
     </main>
