@@ -38,7 +38,7 @@ export default function App() {
     let alive = true;
     const loadProducts = async () => {
       const { data, error } = await supabase.from("products").select("*").eq("is_available", true).order("created_at", { ascending: false });
-      if (alive && !error) setProducts(data || []);
+      if (alive && !error) setProducts((data || []).map(p => ({ ...p, image: p.image_url, desc: p.description, tag: "" })));
     };
     loadProducts();
     const channel = supabase.channel("public-products").on("postgres_changes", { event: "*", schema: "public", table: "products" }, loadProducts).subscribe();
