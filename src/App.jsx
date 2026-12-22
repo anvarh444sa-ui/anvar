@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } from "lucide-react";
-import { firebaseReady } from "./firebase";
+import { firebaseReady, db } from "./firebase";
+import { collection, onSnapshot } from "firebase/firestore";
 import AdminPanel from "./AdminPanel";
 
-const products = [
+const starterProducts = [
   { id: 1, name: "Crispy Burger", category: "Burgerlar", price: 32000, tag: "TOP", desc: "Qarsildoq tovuq, yangi salat va maxsus sous", image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=85" },
   { id: 2, name: "Hot Chicken Box", category: "Setlar", price: 59000, tag: "YANGI", desc: "Achchiq tovuq bo‘laklari, fri va sous", image: "https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=900&q=85" },
   { id: 3, name: "Classic Wings", category: "Tovuq", price: 42000, tag: "", desc: "Maxsus ziravorlarda marinadlangan qanotchalar", image: "https://images.unsplash.com/photo-1527477396000-e27163b481c2?auto=format&fit=crop&w=900&q=85" },
@@ -15,12 +16,19 @@ const categories = ["Barchasi", "Burgerlar", "Setlar", "Tovuq", "Gazaklar"];
 const money = (n) => new Intl.NumberFormat("uz-UZ").format(n) + " so‘m";
 
 export default function App() {
+  const [products, setProducts] = useState(starterProducts);
   const [category, setCategory] = useState("Barchasi");
   const [cart, setCart] = useState([]);
   const [cartOpen, setCartOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
+  useEffect(() => {
+    if (!db) return;
+    return onSnapshot(collection(db, "products"), snapshot => {
+      if (!snapshot.empty) setProducts(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, () => {});
+  }, []);
   const shown = useMemo(() => products.filter(p => (category === "Barchasi" || p.category === category) && p.name.toLowerCase().includes(search.toLowerCase())), [category, search]);
   const count = cart.reduce((s, p) => s + p.qty, 0);
   const total = cart.reduce((s, p) => s + p.price * p.qty, 0);
