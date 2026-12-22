@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ShoppingBag, Search, Menu, X, Plus, Minus, Flame, Clock3, Bike, Star } from "lucide-react";
 import { firebaseReady } from "./firebase";
+import AdminPanel from "./AdminPanel";
 
 const products = [
   { id: 1, name: "Crispy Burger", category: "Burgerlar", price: 32000, tag: "TOP", desc: "Qarsildoq tovuq, yangi salat va maxsus sous", image: "https://images.unsplash.com/photo-1606755962773-d324e0a13086?auto=format&fit=crop&w=900&q=85" },
@@ -19,6 +20,7 @@ export default function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const shown = useMemo(() => products.filter(p => (category === "Barchasi" || p.category === category) && p.name.toLowerCase().includes(search.toLowerCase())), [category, search]);
   const count = cart.reduce((s, p) => s + p.qty, 0);
   const total = cart.reduce((s, p) => s + p.price * p.qty, 0);
@@ -28,12 +30,14 @@ export default function App() {
   });
   const change = (id, delta) => setCart(old => old.map(p => p.id === id ? { ...p, qty: p.qty + delta } : p).filter(p => p.qty > 0));
 
+  if (adminOpen) return <AdminPanel onBack={() => setAdminOpen(false)} />;
+
   return <div className="app">
     <div className="topline"><span><Flame size={14}/> HAR KUN YANGI TA’M!</span><span>Yetkazib berish: 30–45 daqiqa</span></div>
     <header className="header">
       <a className="brand" href="#"><span className="brand-mark">HI</span><span>HUMO<span className="brand-red"> INC</span><small>FAST FOOD • TASHKENT</small></span></a>
       <nav className={mobileMenu ? "nav nav-open" : "nav"}>
-        <a href="#menu" onClick={() => setMobileMenu(false)}>Menyu</a><a href="#about" onClick={() => setMobileMenu(false)}>Biz haqimizda</a><a href="#delivery" onClick={() => setMobileMenu(false)}>Yetkazib berish</a>
+        <a href="#menu" onClick={() => setMobileMenu(false)}>Menyu</a><a href="#about" onClick={() => setMobileMenu(false)}>Biz haqimizda</a><a href="#delivery" onClick={() => setMobileMenu(false)}>Yetkazib berish</a><button className="admin-entry" onClick={() => { setAdminOpen(true); setMobileMenu(false); }}>Admin</button>
       </nav>
       <div className="header-actions">
         <label className="search"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Taom qidirish"/></label>
